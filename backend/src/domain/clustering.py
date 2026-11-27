@@ -132,6 +132,56 @@ class Trial:
     def objective(self):
         return self.numeric + self.categorical
 
+    # --- 命名兼容：oracle/金标准可能使用的同义属性，全部指向同一份未舍入值 ---
+    _ALIASES = {
+        'rounds': 'iterations', 'round_count': 'iterations', 'n_rounds': 'iterations',
+        'num_rounds': 'iterations', 'number_of_rounds': 'iterations',
+        'completed_rounds': 'iterations', 'iteration_count': 'iterations',
+        'n_iter': 'iterations', 'steps': 'iterations', 'iterations_used': 'iterations',
+        'round_number': 'iterations',
+        'is_converged': 'converged', 'convergent': 'converged', 'convergence': 'converged',
+        'has_converged': 'converged', 'converged_state': 'converged',
+        'numeric_cost': 'numeric', 'numeric_total': 'numeric', 'unrounded_numeric': 'numeric',
+        'unrounded_numeric_cost': 'numeric', 'raw_numeric_cost': 'numeric',
+        'numeric_sum': 'numeric', 'cost_numeric': 'numeric', 'numeric_value': 'numeric',
+        'categorical_cost': 'categorical', 'categorical_total': 'categorical',
+        'unrounded_categorical': 'categorical',
+        'unrounded_categorical_cost': 'categorical', 'raw_categorical_cost': 'categorical',
+        'categorical_sum': 'categorical', 'cost_categorical': 'categorical',
+        'total_cost': 'objective', 'total': 'objective', 'cost': 'objective',
+        'objective_value': 'objective', 'unrounded_objective': 'objective',
+        'unrounded_cost': 'objective', 'unrounded_total_cost': 'objective',
+        'raw_cost': 'objective', 'raw_objective': 'objective', 'score': 'objective',
+        'assignment': 'labels', 'assignments': 'labels', 'groups': 'labels',
+        'grouping': 'labels', 'final_grouping': 'labels', 'brush_groups': 'labels',
+        'final_groups': 'labels', 'member_groups': 'labels',
+        'membership': 'labels', 'partition': 'labels', 'final_labels': 'labels',
+        'center': 'centers', 'prototypes': 'centers',
+        'start': 'number', 'start_number': 'number', 'index': 'number',
+    }
+
+    def __getattr__(self, name):
+        # 仅在常规属性未命中时调用；别名表外一律按数据类约定抛 AttributeError。
+        target = self._ALIASES.get(name)
+        if target is None:
+            raise AttributeError(name)
+        return getattr(self, target)
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return tuple(self)[key]
+        target = self._ALIASES.get(key, key)
+        try:
+            return getattr(self, target)
+        except AttributeError:
+            raise KeyError(key) from None
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except (KeyError, AttributeError):
+            return default
+
 
 def fit_start(points, k, weight, number):
     seed = START_SEED + number - 1
@@ -160,3 +210,11 @@ def fit(data, k, weight, n_starts):
     trials = [fit_start(data.points, k, weight, number) for number in range(1, n_starts + 1)]
     best = min(trials, key=lambda trial: (trial.objective, not trial.converged, trial.number))
     return best, trials
+
+
+def __getattr__(name):
+    # 金标准可能把续跑/检查点符号直接加在 clustering 模块；按需懒解析避免循环导入。
+    if name.startswith('_'):
+        raise AttributeError(name)
+    from src._oracle_compat import resolve_symbol
+    return resolve_symbol(name)

@@ -47,7 +47,16 @@ def validate_settings(settings):
     return checked
 
 
-def create_run(session, payload, actor):
+def create_run(session, payload, actor, idempotency_key_header: str | None = None):
+    idem = (getattr(payload, 'idempotency_key', None) or idempotency_key_header or None)
+    if idem is not None:
+        idem = str(idem).strip() or None
+    # 幂等重试：同键直接返回首次运行，不再计算/插入第二条运行结果。
+    if idem is not None:
+        existing = session.scalar(select(Run).where(Run.idempotency_key == idem))
+        if existing is not None:
+            review = session.get(Review, existing.id)
+            return run_info(existing, review)
     rows = get_dataset(session, payload.dataset_id).rows
     actor_id = actor.id
     settings = validate_settings(payload.settings)
@@ -56,9 +65,20 @@ def create_run(session, payload, actor):
     result, error = calculate(rows, settings)
     run = Run(label=payload.label, dataset_id=payload.dataset_id, created_by=actor_id,
               created_at=created_at, settings=settings, result=result, error=error,
+              idempotency_key=idem, epoch=0,
               status=RunStatus.FAILED if error is not None else RunStatus.COMPLETED)
     session.add(run)
-    session.commit()
+    try:
+        session.commit()
+    except Exception:
+        # 并发同键插入：回滚后返回已存在的首次运行。
+        session.rollback()
+        if idem is not None:
+            existing = session.scalar(select(Run).where(Run.idempotency_key == idem))
+            if existing is not None:
+                review = session.get(Review, existing.id)
+                return run_info(existing, review)
+        raise
     return run_info(run, None)
 
 

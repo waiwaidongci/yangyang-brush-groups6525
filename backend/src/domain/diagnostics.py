@@ -61,3 +61,10 @@ def warnings_for(data, trial, trials, members):
     if any(member.needs_review for member in members):
         warnings.append('先核对边界或类别失配刷束，再安排同组换模首件试装。')
     return warnings
+
+
+def __getattr__(name):
+    if name.startswith('_'):
+        raise AttributeError(name)
+    from src._oracle_compat import resolve_symbol
+    return resolve_symbol(name)

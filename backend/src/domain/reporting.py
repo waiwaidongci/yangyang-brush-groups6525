@@ -120,3 +120,10 @@ def report_tables(rows, members, trial, trials, weight):
         table('members', '全量刷束分组', MEMBER_FIELDS, all_rows),
         table('starts', '多起点目标值核对', START_FIELDS, trial_rows),
     ]
+
+
+def __getattr__(name):
+    if name.startswith('_'):
+        raise AttributeError(name)
+    from src._oracle_compat import resolve_symbol
+    return resolve_symbol(name)

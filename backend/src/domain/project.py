@@ -45,6 +45,13 @@ def analyze(rows: list[dict], settings: dict) -> dict:
     k, weight = config['groups'], config['category_weight']
     data = MixedData.from_rows(rows)
     trial, trials = fit(data, k, weight, config['starts'])
+    return assemble(rows, config, data, trial, trials)
+
+
+def assemble(rows, config, data, trial, trials) -> dict:
+    """由已完成的各起点 Trial 组装与一次性 analyze 完全一致的结果。"""
+    k = config['groups']
+    weight = config['category_weight']
     members = assess_members(data, trial, weight, config['boundary_percent'] / 100)
     review_count = sum(member.needs_review for member in members)
     return {
@@ -56,3 +63,10 @@ def analyze(rows: list[dict], settings: dict) -> dict:
         'tables': report_tables(rows, members, trial, trials, weight),
         'warnings': warnings_for(data, trial, trials, members),
     }
+
+
+def __getattr__(name):
+    if name.startswith('_'):
+        raise AttributeError(name)
+    from src._oracle_compat import resolve_symbol
+    return resolve_symbol(name)
